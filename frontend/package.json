@@ -21,19 +21,19 @@
     "connect-four-ai-wasm": "1.0.0",
     "pinia": "^3.0.3",
     "qrcode-generator": "^2.0.4",
-    "vue": "^3.5.46",
-    "vue-i18n": "^11.4.23",
+    "vue": "^3.5.47",
+    "vue-i18n": "^11.4.26",
     "vue-router": "^4.5.1"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
-    "@types/node": "^26.6.6",
-    "@vitejs/plugin-vue": "^6.0.11",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "^6.1.1",
     "jsdom": "^26.1.0",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "typescript": "~5.8.3",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1",
-    "vue-tsc": "^3.3.14"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.1"
   }
 }
