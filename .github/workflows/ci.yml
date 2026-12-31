@@ -142,7 +142,7 @@ jobs:
             edge/package-lock.json
       - run: npm ci --prefix frontend && npm ci --prefix edge
       - run: npm --prefix edge run check
-      - run: npm --prefix edge audit --omit=dev --audit-level=high
+      - run: npm --prefix edge audit --audit-level=high
       - run: frontend/node_modules/.bin/prettier --check edge/src edge/test
       - run: npm --prefix frontend run build -- --outDir dist-edge
         env:
