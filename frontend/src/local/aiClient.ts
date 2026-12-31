@@ -2,9 +2,15 @@
 import type { AiEngine } from "./localGame";
 
 export function createWorkerEngine(): AiEngine {
-  const worker = new Worker(new URL("./ai.worker.ts", import.meta.url), {
-    type: "module",
-  });
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL("./ai.worker.ts", import.meta.url), {
+      type: "module",
+    });
+  } catch (error) {
+    return { bestMove: () => Promise.reject(error), dispose: () => {} };
+  }
+  let failed: Error | null = null;
   const pending = new Map<
     number,
     { resolve: (column: number) => void; reject: (error: Error) => void }
@@ -12,6 +18,7 @@ export function createWorkerEngine(): AiEngine {
   let next = 0;
 
   const failAll = (error: Error) => {
+    failed = error;
     for (const { reject } of pending.values()) reject(error);
     pending.clear();
   };
@@ -29,6 +36,7 @@ export function createWorkerEngine(): AiEngine {
 
   return {
     bestMove(history: string): Promise<number> {
+      if (failed) return Promise.reject(failed);
       const id = next++;
       return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject });

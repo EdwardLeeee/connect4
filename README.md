@@ -47,24 +47,16 @@
 
 ```mermaid
 flowchart LR
-    web["Browser<br>(Vue 3 web app)"] -- "HTTPS / WebSocket<br>cookie session" --> edge["Cloudflare + nginx"]
-    ios["iPhone app<br>(same Vue UI in Capacitor)"] -- "HTTPS / WebSocket<br>session token" --> edge
-    edge --> api["FastAPI server<br>rooms, matchmaking, sessions"]
-    api --> solver["Exact solver<br>Rust via PyO3 + reply table"]
-    ios --> wasm["On-device AI<br>WebAssembly in a Web Worker"]
+    web["Browser"] -- "Cookie and WebSocket" --> worker["Cloudflare Worker"]
+    ios["Capacitor app"] -- "Token and WebSocket" --> worker
+    worker --> games["Durable Object with SQLite<br>Sessions, rooms and matchmaking"]
+    web --> wasm["Device AI<br>WebAssembly in a Web Worker"]
+    ios --> wasm
 ```
 
-- The server is authoritative for every online game: it checks each move and decides the result, so clients cannot cheat.
-- The website and the app share one Vue code base. The app packages it with Capacitor and adds offline AI, saved progress and the system share sheet.
-- Sessions and rooms live in the server's memory; there is no database. The wire protocol is documented in [docs/protocol.md](docs/protocol.md).
-
-| Part | Technology |
-| --- | --- |
-| Frontend | Vue 3, TypeScript, Pinia, Vue I18n, Vite |
-| Backend | Python 3.10+, FastAPI, Uvicorn, native WebSocket |
-| AI | [connect-four-ai](https://github.com/benjaminrall/connect-four-ai) (Rust) through PyO3 on the server and as WebAssembly in the app |
-| Mobile | Capacitor 8 (iOS; an Android build is produced in CI) |
-| Delivery | Podman image on GHCR, systemd, nginx, Cloudflare |
+- The Cloudflare build serves Vue and the AI assets through Workers Static Assets. The browser and app load the same exact solver and reply table. The app also supports offline play. The website needs a connection and stores AI progress in the current tab.
+- The server verifies every multiplayer move and decides the result. The [wire protocol](docs/protocol.md) allows the current app to keep its existing endpoint.
+- The [migration guide](docs/cloudflare.md) covers staging and rollback. The original [Podman deployment](docs/deploy.md) remains available with FastAPI, Uvicorn and the Rust solver through PyO3. The local development instructions below use that version.
 
 ## Quality checks
 
@@ -72,6 +64,7 @@ Every pull request runs on GitHub Actions and must pass before it can be merged:
 
 - **backend:** Ruff lint and format, pytest, the Rust solver's tests, dependency audits (pip-audit, cargo audit), shellcheck and a dry run of the release script.
 - **frontend:** Vitest unit tests, type-checked build, Prettier and about 60 Playwright scenarios on 10 screen sizes (six iPhones in WebKit, a Galaxy S26 Ultra in portrait and landscape, two desktops), with screenshot comparison against approved baselines.
+- **edge** runs Worker checks, protocol tests and browser games against the Cloudflare build.
 - **container:** builds the production image, starts it and plays an AI move against it.
 - **Mobile** (when app files change): iPhone simulator and Android emulator smoke tests, including offline play and first launch in each language.
 
@@ -132,7 +125,7 @@ Connect 4 is a trademark of Hasbro. This project is an independent implementatio
 
 ### 架構
 
-網站和 app 共用同一套 Vue 程式。app 用 Capacitor 打包，另外加上離線 AI、保存進度和系統分享。線上對戰由 FastAPI 伺服器判定每一步和勝負；AI 是開源的 connect-four-ai，伺服器上透過 PyO3 呼叫，app 裡則編譯成 WebAssembly 在手機上執行。開發、測試與部署的細節見 [docs/development.md](docs/development.md) 和 [docs/deploy.md](docs/deploy.md)。
+網站和 app 共用 Vue 與 WebAssembly 求解器。Cloudflare 版網站在瀏覽器算棋，重新整理可在同一分頁續局。App 也能離線遊玩。真人局由 Durable Object 判定回合、落子與勝負。舊主機版保留 FastAPI 與 Rust 求解器供回切。參閱 [Cloudflare 遷移](docs/cloudflare.md)、[開發](docs/development.md)和[原主機部署](docs/deploy.md)。
 
 ### 授權
 

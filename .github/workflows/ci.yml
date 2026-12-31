@@ -143,7 +143,7 @@ jobs:
       - run: npm ci --prefix frontend && npm ci --prefix edge
       - run: npm --prefix edge run check
       - run: npm --prefix edge audit --audit-level=high
-      - run: frontend/node_modules/.bin/prettier --check edge/src edge/test
+      - run: frontend/node_modules/.bin/prettier --check edge/src edge/test edge/cutover.mjs
       - run: npm --prefix frontend run build -- --outDir dist-edge
         env:
           VITE_EDGE_AI: "1"

@@ -35,6 +35,10 @@ const engine = (async () => {
   return new Engine(wasm as unknown as WasmLib, await loadTable());
 })();
 
+// The first request can arrive long after a failed download. Mark the promise
+// handled immediately, then report its original error to every caller below.
+void engine.catch(() => {});
+
 const scope = self as unknown as {
   onmessage:
     ((event: MessageEvent<{ id: number; history: string }>) => void) | null;

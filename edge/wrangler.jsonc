@@ -13,6 +13,6 @@
   "assets": {
     "directory": "../frontend/dist-edge",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/ws", "/.well-known/*", "/open", "/r/*"],
+    "run_worker_first": true,
   },
 }

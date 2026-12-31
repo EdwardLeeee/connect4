@@ -9,6 +9,18 @@ import { connect, identity, playPrivate } from "./players.mjs";
 
 let worker, base;
 before(async () => {
+  // Never run queue tests against the live pool.
+  if (process.env.STAGING_ORIGIN) {
+    assert.match(
+      process.env.STAGING_ORIGIN,
+      /^https:\/\/connect4-edge-staging\.[a-z0-9-]+\.workers\.dev$/,
+    );
+    base = process.env.STAGING_ORIGIN;
+    return;
+  }
+  await startWorker();
+});
+async function startWorker() {
   worker = await unstable_dev("src/index.ts", {
     local: true,
     port: 0,
@@ -17,7 +29,7 @@ before(async () => {
     logLevel: "error",
   });
   base = "http://" + worker.address + ":" + worker.port;
-});
+}
 after(async () => {
   await worker?.stop();
   rmSync(directory, { recursive: true, force: true });
@@ -126,3 +138,84 @@ test("the first disconnected player forfeits once and a disconnected search expi
     ]);
   }
 });
+
+test("app preflight, session replacement and web origin checks", async () => {
+  const origin = "capacitor://localhost";
+  const preflight = await fetch(base + "/api/session", {
+    method: "OPTIONS",
+    headers: {
+      Origin: origin,
+      "Access-Control-Request-Method": "PATCH",
+      "Access-Control-Request-Headers": "authorization,content-type",
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get("access-control-allow-methods"), /PATCH/);
+  const user = await identity(base, origin);
+  const profile = await fetch(base + "/api/session", {
+    method: "PATCH",
+    headers: { Origin: origin, Authorization: "Bearer " + user.token },
+    body: JSON.stringify({ locale: "th", default_number: 3210 }),
+  });
+  const updated = await profile.json();
+  assert.equal(updated.created, false);
+  assert.equal(updated.nickname, "ผู้เล่น 3210");
+  const stale = await connect({ ...user, token: "expired" });
+  assert.equal(await stale.close, 4401);
+  const web = await identity(base);
+  const other = await fetch(base + "/api/session", {
+    headers: { Origin: "https://other.example", Cookie: web.cookie },
+  });
+  assert.equal(other.status, 403);
+  const guest = await connect(web);
+  try {
+    await guest.state();
+    guest.send("game.ai.start");
+    assert.equal((await guest.error()).code, "unknown_message");
+    guest.send("game.move", { column: 1 });
+    assert.equal((await guest.error()).code, "not_in_game");
+    guest.send("room.create");
+    const invite = await guest.state();
+    guest.send("queue.join");
+    assert.equal((await guest.error()).code, "already_in_game");
+    guest.send("game.leave");
+    assert.equal((await guest.state()).room, null);
+    guest.send("room.join", { code: invite.room.code });
+    assert.equal((await guest.error()).code, "room_not_found");
+  } finally {
+    await guest.disconnect();
+  }
+});
+
+test(
+  "an interrupted private game resumes after a Worker restart",
+  { skip: !!process.env.STAGING_ORIGIN },
+  async () => {
+    const a = await identity(base);
+    const b = await identity(base, "capacitor://localhost");
+    const host = await connect(a);
+    const other = await connect(b);
+    await host.state();
+    await other.state();
+    host.send("room.create");
+    const { room } = await host.state();
+    other.send("room.join", { code: room.code });
+    await host.state((s) => s.game?.status === "playing");
+    host.send("game.move", { column: 4 });
+    await other.state((s) => s.game?.history === "5");
+    await Promise.all([host.disconnect(), other.disconnect()]);
+    await worker.stop();
+    await startWorker();
+    const back = await connect({ ...a, base, origin: base });
+    const guest = await connect({ ...b, base });
+    try {
+      const restored = await back.state((s) => s.game?.status === "playing");
+      assert.equal(restored.room.id, room.id);
+      assert.equal(restored.game.history, "5");
+      guest.send("game.move", { column: 3 });
+      assert.equal((await back.state()).game.history, "54");
+    } finally {
+      await Promise.all([back.disconnect(), guest.disconnect()]);
+    }
+  },
+);

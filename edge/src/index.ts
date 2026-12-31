@@ -8,7 +8,7 @@ import {
   updateProfile,
 } from "./session";
 import { RuleError } from "../../frontend/src/local/rules";
-import type { Color, Snapshot, GameState } from "../../frontend/src/types";
+import type { Snapshot, GameState } from "../../frontend/src/types";
 import {
   colors,
   createRoom,
@@ -73,15 +73,18 @@ export default {
           "Cache-Control": "no-store",
         },
       });
-    if (["/api/session", "/api/health", "/ws"].includes(path)) {
-      return env.GAMES.getByName("four-in-a-row").fetch(request);
+    if (
+      ["/api/session", "/api/health", "/api/edge-readiness", "/ws"].includes(
+        path,
+      )
+    ) {
+      return env.GAMES.getByName(url.hostname).fetch(request);
     }
-    if (path.startsWith("/api/") || path.startsWith("/assets/"))
-      return new Response(null, { status: 404 });
+    if (path.startsWith("/api/")) return new Response(null, { status: 404 });
     if (!["GET", "HEAD"].includes(request.method))
       return new Response(null, { status: 405 });
     const asset = await env.ASSETS.fetch(request);
-    if (asset.status !== 404) return asset;
+    if (asset.status !== 404 || path.startsWith("/assets/")) return asset;
     return env.ASSETS.fetch(new Request(new URL("/", url), request));
   },
 } satisfies ExportedHandler<Env>;
@@ -135,7 +138,10 @@ export class GameService extends DurableObject<Env> {
 
   async fetch(request: Request) {
     const url = new URL(request.url);
-    if (url.pathname === "/api/health") {
+    if (
+      url.pathname === "/api/health" ||
+      url.pathname === "/api/edge-readiness"
+    ) {
       this.sql.exec("SELECT id FROM players LIMIT 1").toArray();
       return Response.json(
         {
