@@ -1,0 +1,16 @@
+{
+  "name": "connect4-edge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "dev": "wrangler dev --local",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261229.1",
+    "typescript": "5.8.3",
+    "wrangler": "4.177.0",
+    "ws": "8.23.4"
+  }
+}

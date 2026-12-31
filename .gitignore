@@ -21,3 +21,8 @@ frontend/playwright-report/
 frontend/test-results/
 .env
 .DS_Store
+
+edge/node_modules/
+.wrangler/
+.dev.vars*
+frontend/dist-edge/

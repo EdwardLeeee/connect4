@@ -433,3 +433,54 @@ describe("the server's queue, rooms and games", () => {
     expect(store.hasActivity).toBe(false);
   });
 });
+
+describe("Cloudflare website", () => {
+  beforeEach(() => {
+    native.app = false;
+    vi.stubEnv("VITE_EDGE_AI", "1");
+    sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    sessionStorage.clear();
+  });
+
+  it("plays locally online, pauses on disconnect and never uses app saves", async () => {
+    const store = await playing();
+    expect(latest().sent).toEqual([]);
+    expect(store.source).toBe("local");
+    expect(store.move(3)).toBe(true);
+    await aiThinks();
+    expect(store.game?.history).toBe("44");
+    expect(native.saved).toBeNull();
+    latest().emit("close");
+    expect(store.move(2)).toBe(false);
+    await vi.advanceTimersByTimeAsync(2200);
+    expect(store.shownConnection).not.toBe("online");
+    latest().connect("L01");
+    expect(store.game?.history).toBe("44");
+    expect(store.move(2)).toBe(true);
+    await settle();
+    expect(latest().sent).toEqual([]);
+  });
+
+  it("resumes a refreshed tab only after the server confirms an empty lobby", async () => {
+    const store = await playing();
+    store.move(3);
+    await aiThinks();
+    setActivePinia(createPinia());
+    const reopened = useGameStore();
+    await reopened.initialise();
+    expect(reopened.game).toBeNull();
+    latest().connect("L01");
+    await reopened.localLoading;
+    await settle();
+    expect(reopened.game?.history).toBe("44");
+    latest().connect("P04");
+    await settle();
+    expect(reopened.source).toBe("server");
+    expect(latest().sent).toEqual([]);
+    expect(sessionStorage.length).toBe(0);
+  });
+});

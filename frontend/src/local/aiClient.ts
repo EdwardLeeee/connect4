@@ -1,5 +1,4 @@
-// Main-thread side of ai.worker.ts. Only the app loads this, and only through a dynamic
-// import, so the website never downloads the WASM engine or the reply table.
+// The app and edge website import this worker client on their first AI game.
 import type { AiEngine } from "./localGame";
 
 export function createWorkerEngine(): AiEngine {

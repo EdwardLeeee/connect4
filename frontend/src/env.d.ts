@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
+  readonly VITE_EDGE_AI?: string;
   /** The server the app talks to, e.g. https://connect4.oraclelee.com. Unset
    * on the website, which talks to its own origin. */
   readonly VITE_API_ORIGIN?: string;

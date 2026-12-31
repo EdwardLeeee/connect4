@@ -5,3 +5,4 @@ test-results/
 e2e/**/*-snapshots/
 # Generated from the server by tests/local_parity.py.
 tests/local/fixtures/
+dist-edge/
