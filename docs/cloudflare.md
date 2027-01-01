@@ -29,7 +29,7 @@ node frontend/edge-smoke.mjs "$STAGING_ORIGIN" chromium
 
 ## 首次切換
 
-第一次建立候選服務前確認 `connect4-edge` 尚未使用。**服務已接手流量後不能直接以預設空路由設定覆蓋正式 Worker**。後續發版要保留既有路由，使用版本上傳和完整版本切換，事先驗證資料格式可回退。勿以分流比例拆開對戰雙方。
+操作使用 Node.js 24.2 以上，與 Wrangler 登入相同帳號。用 `node edge/cutover.mjs preflight` 讀取網域路由，確認能存取並且沒有衝突。第一次建立候選服務前確認 `connect4-edge` 尚未使用。**服務已接手流量後不能直接以預設空路由設定覆蓋正式 Worker**。後續發版要保留既有路由，使用版本上傳和完整版本切換，事先驗證資料格式可回退。勿以分流比例拆開對戰雙方。
 
 ```bash
 (cd edge && npx wrangler deploy --name connect4-edge --var "REVISION:$REV")
@@ -52,7 +52,7 @@ ssh production 'curl -fsS http://127.0.0.1:55555/api/health'
 node edge/cutover.mjs rollback
 ```
 
-這會移除專用 Worker 的網域路由，保留 Worker 本身與原主機。確認正式站回報舊版原生求解器、回應表已載入。若 CLI 無法使用，從 Cloudflare 管理介面移除 connect4-edge 的兩個路由並再次驗證。舊版與新版不共用連線代碼或進行中的對局。切換時已開啟的舊分頁可能需要重新整理，斷線中的棋局無法跨系統接續。若新站有玩家，非緊急回切也應等到沒有進行中的對局。
+Wrangler 4.177.0 遇到空路由不送出更新，不能用空設定代替回切。腳本使用 Wrangler 的登入身分在程序內呼叫 [Cloudflare Routes API](https://developers.cloudflare.com/api/workers/routes/methods/delete/)，只移除同時符合專用 Worker 和本次兩個網域或探測路徑的路由，讀回確認已移除，保留 Worker 本身與原主機。確認正式站回報舊版原生求解器、回應表已載入。若 CLI 無法使用，從 Cloudflare 管理介面移除 connect4-edge 的兩個路由並再次驗證。舊版與新版不共用連線代碼或進行中的對局。切換時已開啟的舊分頁可能需要重新整理，斷線中的棋局無法跨系統接續。若新站有玩家，非緊急回切也應等到沒有進行中的對局。
 
 ## 觀察
 

@@ -1,15 +1,15 @@
 // One-time migration. Only change triggers on the new, dedicated Worker.
 // Never edit DNS, detach another Worker or stop the previous service.
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 import assert from "node:assert/strict";
-process.chdir(fileURLToPath(new URL(".", import.meta.url)));
+if (typeof import.meta.main !== "boolean") throw Error("Use Node.js 24.2+");
+if (import.meta.main) process.chdir(import.meta.dirname);
 const site = "https://connect4.oraclelee.com";
 const links = "https://connect4-app.oraclelee.com";
 const probe = "/api/edge-readiness";
 const [mode, preview] = process.argv.slice(2);
-const revision = run("git", ["rev-parse", "HEAD"]);
+const revision = import.meta.main ? run("git", ["rev-parse", "HEAD"]) : "";
 const wrangler = "node_modules/.bin/wrangler";
 
 function run(program, args, timeout = 90000) {
@@ -58,8 +58,53 @@ function legacy(h) {
     h.solver?.reply_table?.loaded
   );
 }
+const routes = [site + "/*", links + "/*"];
+const readiness = site + probe + "*";
+const worker = "connect4-edge";
+export function migrationRoutes(all, preflight = false) {
+  const allowed = new Set([...routes, readiness]);
+  if (preflight) {
+    assert.ok(
+      !all.some((r) => r.script === worker || allowed.has(r.pattern)),
+      "Worker or migration patterns already in use. Inspect before proceeding.",
+    );
+  }
+  return all.filter((r) => r.script === worker && allowed.has(r.pattern));
+}
+
+// Wrangler skips publishing an empty routes array. Remove only the exact
+// routes owned by this script, then verify both the API and public traffic.
+async function checkRoutes(remove = false) {
+  const token = run(wrangler, ["auth", "token"]);
+  async function api(path, method = "GET") {
+    const response = await fetch("https://api.cloudflare.com/client/v4" + path, {
+      method,
+      headers: { Authorization: "Bearer " + token },
+      signal: AbortSignal.timeout(15000),
+      redirect: "error",
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success)
+      throw Error("Cloudflare route operation failed, HTTP " + response.status);
+    return data.result;
+  }
+  const zones = await api("/zones?name=oraclelee.com");
+  assert.equal(zones.length, 1);
+  assert.equal(zones[0].name, "oraclelee.com");
+  const path = "/zones/" + zones[0].id + "/workers/routes";
+  const owned = migrationRoutes(await api(path), !remove);
+  if (!remove) console.log("No conflicting migration routes");
+  if (remove) {
+    for (const route of owned) {
+      assert.match(route.id, /^[a-f0-9]{32}$/i);
+      await api(path + "/" + route.id, "DELETE");
+      console.log("Detached", route.pattern);
+    }
+    assert.equal(migrationRoutes(await api(path)).length, 0);
+  }
+}
 async function rollback() {
-  triggers([]);
+  await checkRoutes(true);
   await until("Legacy origin restored", async () => legacy(await health()));
 }
 function idle() {
@@ -120,12 +165,12 @@ async function switchSite() {
   );
   assert.ok(legacy(await health()));
   await verify(preview);
-  const routes = [site + "/*", links + "/*"];
   triggers(routes, true);
+  await checkRoutes();
   let touched = false;
   try {
     touched = true;
-    triggers([site + probe + "*"]);
+    triggers([readiness]);
     await until(
       "Isolated route reaches this revision",
       async () => (await health(probe)).revision === revision,
@@ -148,7 +193,9 @@ async function switchSite() {
       idle();
       if (i < 7) await wait(5000);
     }
+    await checkRoutes();
     assert.ok(legacy(await health()));
+    idle();
     touched = true;
     triggers(routes);
     await until(
@@ -186,7 +233,9 @@ async function switchSite() {
     if (touched) await rollback();
   }
 }
-if (mode === "rollback") await rollback();
-else if (mode === "rehearse" || mode === "switch") await switchSite();
-else
-  throw Error("Use rehearse <preview-url>, switch <preview-url> or rollback");
+if (import.meta.main) {
+  if (mode === "rollback") await rollback();
+  else if (mode === "preflight") await checkRoutes();
+  else if (mode === "rehearse" || mode === "switch") await switchSite();
+  else throw Error("Use preflight, rehearse <url>, switch <url> or rollback");
+}
