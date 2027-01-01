@@ -127,9 +127,41 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  edge:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            edge/package-lock.json
+      - run: npm ci --prefix frontend && npm ci --prefix edge
+      - run: npm --prefix edge run check
+      - run: npm --prefix edge audit --audit-level=high
+      - run: frontend/node_modules/.bin/prettier --check edge/src edge/test edge/cutover.mjs
+      - run: npm --prefix frontend run build -- --outDir dist-edge
+        env:
+          VITE_EDGE_AI: "1"
+      - run: npx wrangler deploy --dry-run
+        working-directory: edge
+      - run: npx playwright install --with-deps chromium webkit
+        working-directory: frontend
+      - run: npm --prefix edge test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: connect4-edge-site
+          path: frontend/dist-edge/
+          if-no-files-found: error
+          retention-days: 7
+
   container:
     # Build and publish only what passed every test; a red job blocks release.
-    needs: [backend, frontend]
+    needs: [backend, frontend, edge]
     runs-on: ubuntu-latest
     permissions:
       contents: write

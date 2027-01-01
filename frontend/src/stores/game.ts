@@ -66,9 +66,25 @@ interface SavedLocal {
   game: SavedGame;
 }
 
+// The edge site shares the app's solver. Only the app may play offline.
+function edgeWeb(): boolean {
+  return import.meta.env.VITE_EDGE_AI === "1" && !usesLocalAi();
+}
+
+const TAB_GAME = "connect4.tab-game";
+
 // Saves (or clears) the on-device game, one write after another.
 let saving: Promise<void> = Promise.resolve();
 function persistLocal(saved: SavedLocal | null) {
+  if (edgeWeb()) {
+    try {
+      if (saved) sessionStorage.setItem(TAB_GAME, JSON.stringify(saved.game));
+      else sessionStorage.removeItem(TAB_GAME);
+    } catch {
+      // Storage is optional. The current game stays playable.
+    }
+    return;
+  }
   const value = saved && JSON.stringify(saved);
   saving = saving.then(() => localGameStore.set(value)).catch(() => {});
 }
@@ -213,7 +229,7 @@ export const useGameStore = defineStore("game", {
     // change apart from the state a fresh connection starts with.
     connectionEpoch: 0,
     // Who runs the game on screen: the server, or the app's on-device AI
-    // (3.2.0). A local game needs no connection.
+    // (3.2.0). Only the app can play offline.
     source: "server" as Source,
     // The on-device game, created on first use; it keeps its engine for the
     // next game.
@@ -290,7 +306,11 @@ export const useGameStore = defineStore("game", {
       state.quiet ? "online" : state.connection,
     /** The connection the screen shows; a local game needs none and shows none. */
     shownConnection(): ConnectionState {
-      if (this.source === "local" && this.connection !== "replaced") {
+      if (
+        this.source === "local" &&
+        usesLocalAi() &&
+        this.connection !== "replaced"
+      ) {
         return "online";
       }
       return this.serverConnection;
@@ -312,7 +332,8 @@ export const useGameStore = defineStore("game", {
         this.game &&
         this.game.status === "playing" &&
         this.game.turn === this.game.you &&
-        (this.source === "local" || this.connection === "online") &&
+        ((this.source === "local" && usesLocalAi()) ||
+          this.connection === "online") &&
         !this.pendingMove,
       );
     },
@@ -593,6 +614,9 @@ export const useGameStore = defineStore("game", {
           }
           this.applyServerSnapshot(message.payload as Snapshot);
           if (first) {
+            if (edgeWeb() && this.connectionEpoch === 1 && !this.hasActivity) {
+              void this.restoreLocal();
+            }
             this.sendHeld();
             void this.retryRestore(message.payload.session);
             void this.syncPendingProfile();
@@ -747,6 +771,12 @@ export const useGameStore = defineStore("game", {
         this.rememberSession(snapshot.session);
       }
       this.serverSnapshot = snapshot;
+      // A room joined in another tab takes priority over a browser-only game.
+      if (edgeWeb() && (snapshot.room || snapshot.queue.searching)) {
+        this.source = "server";
+        this.local?.dispose();
+        persistLocal(null);
+      }
       const giveUp = this.source === "local" || this.abandonedSearch;
       const conflict = giveUp && this.leaveServerState(snapshot);
       if (this.source === "local" && this.snapshot) {
@@ -772,7 +802,7 @@ export const useGameStore = defineStore("game", {
 
     /**
      * The on-device game (3.2.0). Its code, WASM engine and reply table load
-     * on first use, so the website never downloads them.
+     * on first use. The legacy host keeps its server-side AI.
      */
     localGame(): Promise<LocalGame> {
       if (this.local) return Promise.resolve(this.local);
@@ -830,6 +860,7 @@ export const useGameStore = defineStore("game", {
      */
     async startLocal(payload: Record<string, unknown> = {}) {
       if (this.source === "local") return;
+      if (edgeWeb() && this.connection !== "online") return;
       const server = this.serverSnapshot;
       if (server?.room || server?.game) {
         // As the server answers game.ai.start (manager.py _require_available).
@@ -851,6 +882,8 @@ export const useGameStore = defineStore("game", {
       }
       // A second tap while the engine loaded has started the game already.
       if ((this.source as Source) === "local") return;
+      if (edgeWeb() && (this.connection !== "online" || this.hasActivity))
+        return;
       if (giveUpSearch) this.abandonedSearch = true;
       this.source = "local";
       this.localEpoch += 1;
@@ -861,8 +894,14 @@ export const useGameStore = defineStore("game", {
     async restoreLocal() {
       let saved: SavedLocal | null = null;
       try {
-        const raw = await localGameStore.get();
-        saved = raw ? (JSON.parse(raw) as SavedLocal) : null;
+        if (edgeWeb()) {
+          const raw = sessionStorage.getItem(TAB_GAME);
+          if (!raw || !this.session) return;
+          saved = { session: this.session, game: JSON.parse(raw) };
+        } else {
+          const raw = await localGameStore.get();
+          saved = raw ? (JSON.parse(raw) as SavedLocal) : null;
+        }
       } catch {
         saved = null;
       }
@@ -877,6 +916,7 @@ export const useGameStore = defineStore("game", {
       } catch {
         return;
       }
+      if (edgeWeb() && (this.hasActivity || this.source === "local")) return;
       this.source = "local";
       this.localEpoch += 1;
       local.restore(saved.game);
@@ -937,10 +977,12 @@ export const useGameStore = defineStore("game", {
 
     send(type: string, payload: Record<string, unknown> = {}) {
       if (this.source === "local" && LOCAL_MESSAGES.has(type)) {
+        if (edgeWeb() && this.connection !== "online" && type !== "game.leave")
+          return;
         this.local?.handle(type, payload);
         return;
       }
-      if (type === "game.ai.start" && usesLocalAi()) {
+      if (type === "game.ai.start" && (usesLocalAi() || edgeWeb())) {
         void this.startLocal(payload);
         return;
       }

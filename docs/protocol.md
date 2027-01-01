@@ -1,5 +1,15 @@
 # Connect 4 WebSocket 協定
 
+## Cloudflare 版本
+
+下方原主機協定繼續供 FastAPI 使用。Cloudflare 版本由 `edge/src/index.ts` 和 `room.ts` 處理真人局，沿用相同的 `/api/session`、`/ws`、Cookie、App token、close code 與完整 snapshot。新版差異如下。
+
+- 網站與 App 都在裝置內處理 AI，伺服器不接受 AI 指令或結果。網站要連線才能開局與走棋。同分頁的 sessionStorage 存棋局，只有收到伺服器確認的大廳狀態才能續局，真人房或配對優先。App 的離線流程不變。
+- 一個 Durable Object 管理一個網域的大廳、配對與房間。連線代碼以雜湊比對，斷線約 30 分鐘清除未重連的工作階段。斷線寬限仍是 30 秒。休眠後從 SQLite 和連線附帶的識別碼恢復，舊分頁的關閉事件不能取消新連線。
+- `GET /api/health` 會確認可讀取儲存空間，回報版本、提交編號、`backend: durable-object` 和 `solver.execution: client-wasm`。瀏覽器求解另有實際開局測試。
+
+## 原主機版本
+
 後端的協定契約。程式真相在 `backend/connect4_app/manager.py`（`handle`、`snapshot`）與
 `backend/connect4_app/app.py`（`/ws`）；兩者不一致時以程式為準，並回報 connect4-back。
 欄位只做加法；既有欄位要改語意時，前後端同步修改。

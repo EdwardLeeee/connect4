@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "connect4-edge-staging",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [],
+  "durable_objects": {
+    "bindings": [{ "name": "GAMES", "class_name": "GameService" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameService"] }],
+  "assets": {
+    "directory": "../frontend/dist-edge",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+  },
+}
