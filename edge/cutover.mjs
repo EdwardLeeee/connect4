@@ -77,12 +77,15 @@ export function migrationRoutes(all, preflight = false) {
 async function checkRoutes(remove = false) {
   const token = run(wrangler, ["auth", "token"]);
   async function api(path, method = "GET") {
-    const response = await fetch("https://api.cloudflare.com/client/v4" + path, {
-      method,
-      headers: { Authorization: "Bearer " + token },
-      signal: AbortSignal.timeout(15000),
-      redirect: "error",
-    });
+    const response = await fetch(
+      "https://api.cloudflare.com/client/v4" + path,
+      {
+        method,
+        headers: { Authorization: "Bearer " + token },
+        signal: AbortSignal.timeout(15000),
+        redirect: "error",
+      },
+    );
     const data = await response.json();
     if (!response.ok || !data.success)
       throw Error("Cloudflare route operation failed, HTTP " + response.status);
