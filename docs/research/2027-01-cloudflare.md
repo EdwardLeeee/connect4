@@ -1,5 +1,7 @@
 # 從自己的主機搬四子棋到 Cloudflare
 
+[完整上線紀錄](2027-01-cloudflare-rollout.md) 收錄切換時間、兩次中止與回切的經過，以及正式站的驗收結果。
+
 ## 遷移前的紀錄
 
 2027-01-01（台灣時間）開始動工時，正式站 `connect4.oraclelee.com/api/health` 回報 3.4.1、connect-four-ai 1.0.0、exact-perfect-play，回應表 66,540 筆。可重建的舊版基準是 tag `v3.4.1`（commit `88f79ed942a2b4909d6447cd768fcb4edc7715c9`）。登入原主機用 Podman inspect 核對 revision，符合 tag。執行中的映像 ID 為 `adfff68c76371172b73f1b503c95e9ac5e3f71badda7b9d90238c5a231558b16`。開發分支起點是 `6d7f356`。保留舊 tag 和部署腳本，方便比較。
